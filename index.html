@@ -1,12 +1,22 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>مستكشف المعرفة</title>
+<meta name="theme-color" content="#203a68">
+<meta name="description" content="من قراءة الكتب إلى فهم الأفكار ونقدها وتطبيقها">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="مستكشف المعرفة">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script src="/config.js"></script>
 <style>
 :root{font-family:Tahoma,Arial,sans-serif;color:#172033;background:#f3f5fa}*{box-sizing:border-box}
-body{margin:0}.wrap{max-width:960px;margin:auto;padding:16px}
-.hero{background:linear-gradient(130deg,#203a68,#426ba8);color:#fff;border-radius:22px;padding:25px}
+body{margin:0}.wrap{max-width:960px;margin:auto;padding:16px;padding-top:max(16px,env(safe-area-inset-top));padding-bottom:max(16px,env(safe-area-inset-bottom))}
+.install{display:none;margin-top:14px;background:#fff;color:#203a68;font-weight:bold}.hero{background:linear-gradient(130deg,#203a68,#426ba8);color:#fff;border-radius:22px;padding:25px}
 .hero h1{font-size:30px;margin:0 0 8px}.hero p{line-height:1.8;margin:0}
 .card{background:#fff;border:1px solid #e1e6ef;border-radius:18px;padding:18px;margin-top:15px}
 h2{font-size:21px;margin:0 0 14px}.muted{color:#64748b;font-size:14px;line-height:1.8}
@@ -20,11 +30,12 @@ button.secondary{background:#e9eef7;color:#203a68}button:disabled{opacity:.55}
 .pill{display:inline-block;background:#edf4ff;color:#315b9a;border-radius:30px;padding:4px 9px;font-size:12px}
 .hidden{display:none}.foot{font-size:12px;color:#64748b;text-align:center;padding:18px}
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+<script src="/vendor/jszip.min.js"></script>
+<script type="module">import*as p from "/vendor/pdf.min.mjs";p.GlobalWorkerOptions.workerSrc="/vendor/pdf.worker.min.mjs";window.pdfjsLib=p;window.dispatchEvent(new Event("pdfjs-ready"));</script>
+
 </head>
 <body><main class="wrap">
-<header class="hero"><h1>مستكشف المعرفة</h1><p>من قراءة الكتب إلى فهم الأفكار، نقدها، وربطها بالتطبيق العملي.</p></header>
+<header class="hero"><h1>مستكشف المعرفة</h1><p>من قراءة الكتب إلى فهم الأفكار، نقدها، وربطها بالتطبيق العملي.</p><button id="install" class="install">تثبيت التطبيق على هذا الجهاز</button></header>
 <section class="card">
 <h2>1. أضف كتاباً أو مستنداً</h2>
 <input id="file" type="file" accept=".pdf,.docx,.txt,.md">
@@ -45,17 +56,27 @@ button.secondary{background:#e9eef7;color:#203a68}button:disabled{opacity:.55}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 let current=null;
+async function docxText(buf){
+ const zip=await JSZip.loadAsync(buf);const f=zip.file('word/document.xml');if(!f)throw new Error('docx');
+ const doc=new DOMParser().parseFromString(await f.async('string'),'application/xml');
+ const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';const out=[];
+ for(const p of doc.getElementsByTagNameNS(W,'p')){let t='';
+  const walk=n=>{for(const c of n.childNodes){if(c.nodeType!==1)continue;const l=c.localName;
+   if(l==='t')t+=c.textContent;else if(l==='tab')t+='\t';else if(l==='br'||l==='cr')t+='\n';else walk(c);}};
+  walk(p);out.push(t);}
+ return out.join('\n').replace(/\n{3,}/g,'\n\n').trim();
+}
 $('file').addEventListener('change',async()=>{
  const f=$('file').files[0]; if(!f)return; $('status').textContent='جارٍ استخراج النص...';
  try{
   let txt='';
   if(/\.pdf$/i.test(f.name)){
+   if(!window.pdfjsLib)await new Promise((ok,no)=>{addEventListener('pdfjs-ready',ok,{once:true});setTimeout(()=>no(new Error('pdf')),8000);});
    const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
    for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n);const c=await page.getTextContent();txt+=c.items.map(x=>x.str).join(' ')+'\n';}
   }else if(/\.docx$/i.test(f.name)){
-   const r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()});txt=r.value;
+   txt=await docxText(await f.arrayBuffer());
   }else txt=await f.text();
   $('text').value=txt;$('status').textContent=`تم استخراج النص من ${f.name} (${txt.length.toLocaleString('ar')} حرف).`;
  }catch(e){$('status').textContent='تعذّر قراءة الملف. جرّب حفظه بصيغة PDF نصي أو TXT.';}
@@ -66,26 +87,52 @@ $('tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab
  document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));
 });
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function list(items,fn){return (items||[]).map((x,i)=>`<div class="idea"><h3>${i+1}. ${esc(x.title||x.name||'فكرة')}</h3>${fn(x)}<button class="secondary save" data-i="${i}">حفظ الفكرة</button></div>`).join('')||'<p class="muted">لا توجد نتائج في هذا القسم.</p>';}
+function list(items,fn,key){return (items||[]).map((x,i)=>`<div class="idea"><h3>${i+1}. ${esc(x.title||x.name||'فكرة')}</h3>${fn(x)}<button class="secondary save" data-i="${i}" data-k="${key}">حفظ الفكرة</button></div>`).join('')||'<p class="muted">لا توجد نتائج في هذا القسم.</p>';}
 function render(d){
  current=d;$('summary').innerHTML=`<p>${esc(d.summary||'')}</p><p class="muted">${esc(d.central_thesis||'')}</p>`;
- $('ideas').innerHTML=list(d.ideas,x=>`<p>${esc(x.explanation)}</p><p><b>مثال:</b> ${esc(x.example)}</p><p><b>من النص:</b> ${esc(x.evidence||'')}</p>`);
- $('critique').innerHTML=list(d.critique,x=>`<p>${esc(x.analysis)}</p><p><b>حدود أو أسئلة:</b> ${esc(x.limits)}</p>`);
- $('practice').innerHTML=list(d.practical_steps,x=>`<p>${esc(x.action)}</p><p><b>كيف أبدأ:</b> ${esc(x.first_step)}</p>`);
- $('links').innerHTML=list(d.connections,x=>`<p>${esc(x.connection)}</p><p><b>تنبيه:</b> ${esc(x.caveat||'')}</p>`);
- document.querySelectorAll('.save').forEach(b=>b.onclick=()=>save(d.ideas?.[Number(b.dataset.i)]));
+ $('ideas').innerHTML=list(d.ideas,x=>`<p>${esc(x.explanation)}</p><p><b>مثال:</b> ${esc(x.example)}</p><p><b>من النص:</b> ${esc(x.evidence||'')}</p>`,'ideas');
+ $('critique').innerHTML=list(d.critique,x=>`<p>${esc(x.analysis)}</p><p><b>حدود أو أسئلة:</b> ${esc(x.limits)}</p>`,'critique');
+ $('practice').innerHTML=list(d.practical_steps,x=>`<p>${esc(x.action)}</p><p><b>كيف أبدأ:</b> ${esc(x.first_step)}</p>`,'practical_steps');
+ $('links').innerHTML=list(d.connections,x=>`<p>${esc(x.connection)}</p><p><b>تنبيه:</b> ${esc(x.caveat||'')}</p>`,'connections');
+ document.querySelectorAll('.save').forEach(b=>b.onclick=()=>save(d[b.dataset.k]?.[Number(b.dataset.i)]));
+}
+async function callAnalyze(text){
+ const base=(window.API_BASE||'').replace(/\/$/,'');
+ const eps=base?[base+'/api/analyze']:['/api/analyze','/.netlify/functions/analyze'];
+ let lastErr=null;
+ for(const ep of eps){
+  try{
+   const r=await fetch(ep,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});
+   if(r.status===404||r.status===405){lastErr=new Error('واجهة التحليل غير موجودة على هذا الرابط.');continue;}
+   let data=null;try{data=await r.json();}catch(_){}
+   if(!r.ok)throw new Error((data&&data.error)||'تعذّر التحليل');
+   if(!data)throw new Error('ردّ غير مفهوم من الخدمة.');
+   return data;
+  }catch(e){
+   if(e instanceof TypeError){lastErr=new Error(navigator.onLine?'تعذّر الاتصال بخدمة التحليل.':'لا يوجد اتصال بالإنترنت. التحليل يحتاج اتصالاً.');continue;}
+   throw e;
+  }
+ }
+ throw lastErr||new Error('تعذّر التحليل');
 }
 $('analyze').onclick=async()=>{
  const text=$('text').value.trim();if(text.length<100){$('status').textContent='أضف نصاً أطول (100 حرف على الأقل).';return;}
  $('analyze').disabled=true;$('status').textContent='جارٍ التحليل... قد يستغرق بعض الوقت.';
  try{
-  const r=await fetch('/.netlify/functions/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text.slice(0,90000)})});
-  const data=await r.json();if(!r.ok)throw new Error(data.error||'تعذّر التحليل');
+  const data=await callAnalyze(text.slice(0,90000));
   render(data);$('status').textContent='اكتمل التحليل. راجع الأقسام واحفظ الأفكار المهمة.';
- }catch(e){$('status').textContent='لم يعمل التحليل السحابي: '+e.message+'\\nتأكد من إعداد مفتاح الخدمة في Netlify ثم أعد النشر.';}
+ }catch(e){$('status').textContent='لم يعمل التحليل السحابي: '+e.message+'\\nتأكد من إعداد مفتاح الخدمة (OPENAI_API_KEY) في إعدادات الاستضافة ثم أعد النشر.';}
  finally{$('analyze').disabled=false;}
 };
 function save(item){if(!item)return;const a=JSON.parse(localStorage.getItem('ke_saved')||'[]');a.push(item);localStorage.setItem('ke_saved',JSON.stringify(a));showSaved();}
-function showSaved(){const a=JSON.parse(localStorage.getItem('ke_saved')||'[]');$('saved').innerHTML=a.length?a.map((x,i)=>`<div class="idea"><b>${i+1}. ${esc(x.title||'فكرة')}</b><p>${esc(x.explanation||'')}</p></div>`).join(''):'لا توجد أفكار محفوظة بعد.';}
+function showSaved(){const a=JSON.parse(localStorage.getItem('ke_saved')||'[]');$('saved').innerHTML=a.length?a.map((x,i)=>`<div class="idea"><b>${i+1}. ${esc(x.title||'فكرة')}</b><p>${esc(x.explanation||x.analysis||x.action||x.connection||'')}</p></div>`).join(''):'لا توجد أفكار محفوظة بعد.';}
 showSaved();
-</script></body></html>
+</script>
+<script>
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));}
+let deferredInstall=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;document.getElementById('install').style.display='inline-block';});
+document.getElementById('install').onclick=async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;document.getElementById('install').style.display='none';};
+addEventListener('appinstalled',()=>{document.getElementById('install').style.display='none';});
+</script>
+</body></html>

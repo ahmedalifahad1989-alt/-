@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مستكشف المعرفة</title>
+<style>
+:root{font-family:Tahoma,Arial,sans-serif;color:#172033;background:#f3f5fa}*{box-sizing:border-box}
+body{margin:0}.wrap{max-width:960px;margin:auto;padding:16px}
+.hero{background:linear-gradient(130deg,#203a68,#426ba8);color:#fff;border-radius:22px;padding:25px}
+.hero h1{font-size:30px;margin:0 0 8px}.hero p{line-height:1.8;margin:0}
+.card{background:#fff;border:1px solid #e1e6ef;border-radius:18px;padding:18px;margin-top:15px}
+h2{font-size:21px;margin:0 0 14px}.muted{color:#64748b;font-size:14px;line-height:1.8}
+input,textarea{font:inherit;max-width:100%}input[type=file]{width:100%;padding:12px;border:1px dashed #aab7ca;border-radius:12px}
+textarea{width:100%;min-height:135px;padding:13px;border:1px solid #cbd5e1;border-radius:12px}
+button{font:inherit;border:0;border-radius:11px;background:#315b9a;color:white;padding:12px 17px;cursor:pointer}
+button.secondary{background:#e9eef7;color:#203a68}button:disabled{opacity:.55}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}.status{margin-top:10px;white-space:pre-wrap}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.tab{background:#eef2f8;color:#263a5b}.tab.active{background:#315b9a;color:#fff}
+.idea{border:1px solid #e1e7f0;border-radius:14px;padding:14px;margin:10px 0}.idea h3{margin:0 0 8px;font-size:17px}.idea p{line-height:1.8;margin:7px 0}
+.pill{display:inline-block;background:#edf4ff;color:#315b9a;border-radius:30px;padding:4px 9px;font-size:12px}
+.hidden{display:none}.foot{font-size:12px;color:#64748b;text-align:center;padding:18px}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+</head>
+<body><main class="wrap">
+<header class="hero"><h1>مستكشف المعرفة</h1><p>من قراءة الكتب إلى فهم الأفكار، نقدها، وربطها بالتطبيق العملي.</p></header>
+<section class="card">
+<h2>1. أضف كتاباً أو مستنداً</h2>
+<input id="file" type="file" accept=".pdf,.docx,.txt,.md">
+<p class="muted">يدعم استخراج النص من PDF وDOCX وTXT وMD. الملفات المصوّرة التي لا تحتوي نصاً قابلاً للتحديد قد تحتاج OCR.</p>
+<textarea id="text" placeholder="أو الصق نص الكتاب هنا..."></textarea>
+<div class="actions"><button id="analyze">حلّل الكتاب بالذكاء الاصطناعي</button><button class="secondary" id="clear">مسح</button></div>
+<div id="status" class="status muted">ارفع كتاباً أو الصق نصاً، ثم ابدأ التحليل.</div>
+</section>
+<section class="card"><h2>2. نتائج التحليل</h2>
+<div class="tabs" id="tabs">
+<button class="tab active" data-tab="summary">الملخص</button><button class="tab" data-tab="ideas">الأفكار</button><button class="tab" data-tab="critique">النقد</button><button class="tab" data-tab="practice">التطبيق</button><button class="tab" data-tab="links">الربط</button>
+</div>
+<div id="summary" class="panel">ستظهر هنا خلاصة الكتاب بعد التحليل.</div>
+<div id="ideas" class="panel hidden"></div><div id="critique" class="panel hidden"></div><div id="practice" class="panel hidden"></div><div id="links" class="panel hidden"></div>
+</section>
+<section class="card"><h2>3. دفتر المعرفة</h2><div id="saved" class="muted">الأفكار المحفوظة على هذا الجهاز.</div></section>
+<div class="foot">تُرسل النصوص إلى خدمة التحليل عند طلبك التحليل. لا ترفع كتباً لا تملك حق استخدامها.</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+let current=null;
+$('file').addEventListener('change',async()=>{
+ const f=$('file').files[0]; if(!f)return; $('status').textContent='جارٍ استخراج النص...';
+ try{
+  let txt='';
+  if(/\.pdf$/i.test(f.name)){
+   const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
+   for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n);const c=await page.getTextContent();txt+=c.items.map(x=>x.str).join(' ')+'\n';}
+  }else if(/\.docx$/i.test(f.name)){
+   const r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()});txt=r.value;
+  }else txt=await f.text();
+  $('text').value=txt;$('status').textContent=`تم استخراج النص من ${f.name} (${txt.length.toLocaleString('ar')} حرف).`;
+ }catch(e){$('status').textContent='تعذّر قراءة الملف. جرّب حفظه بصيغة PDF نصي أو TXT.';}
+});
+$('clear').onclick=()=>{$('text').value='';$('file').value='';$('status').textContent='تم مسح النص.';};
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(!b)return;
+ document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));
+ document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));
+});
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function list(items,fn){return (items||[]).map((x,i)=>`<div class="idea"><h3>${i+1}. ${esc(x.title||x.name||'فكرة')}</h3>${fn(x)}<button class="secondary save" data-i="${i}">حفظ الفكرة</button></div>`).join('')||'<p class="muted">لا توجد نتائج في هذا القسم.</p>';}
+function render(d){
+ current=d;$('summary').innerHTML=`<p>${esc(d.summary||'')}</p><p class="muted">${esc(d.central_thesis||'')}</p>`;
+ $('ideas').innerHTML=list(d.ideas,x=>`<p>${esc(x.explanation)}</p><p><b>مثال:</b> ${esc(x.example)}</p><p><b>من النص:</b> ${esc(x.evidence||'')}</p>`);
+ $('critique').innerHTML=list(d.critique,x=>`<p>${esc(x.analysis)}</p><p><b>حدود أو أسئلة:</b> ${esc(x.limits)}</p>`);
+ $('practice').innerHTML=list(d.practical_steps,x=>`<p>${esc(x.action)}</p><p><b>كيف أبدأ:</b> ${esc(x.first_step)}</p>`);
+ $('links').innerHTML=list(d.connections,x=>`<p>${esc(x.connection)}</p><p><b>تنبيه:</b> ${esc(x.caveat||'')}</p>`);
+ document.querySelectorAll('.save').forEach(b=>b.onclick=()=>save(d.ideas?.[Number(b.dataset.i)]));
+}
+$('analyze').onclick=async()=>{
+ const text=$('text').value.trim();if(text.length<100){$('status').textContent='أضف نصاً أطول (100 حرف على الأقل).';return;}
+ $('analyze').disabled=true;$('status').textContent='جارٍ التحليل... قد يستغرق بعض الوقت.';
+ try{
+  const r=await fetch('/.netlify/functions/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:text.slice(0,90000)})});
+  const data=await r.json();if(!r.ok)throw new Error(data.error||'تعذّر التحليل');
+  render(data);$('status').textContent='اكتمل التحليل. راجع الأقسام واحفظ الأفكار المهمة.';
+ }catch(e){$('status').textContent='لم يعمل التحليل السحابي: '+e.message+'\\nتأكد من إعداد مفتاح الخدمة في Netlify ثم أعد النشر.';}
+ finally{$('analyze').disabled=false;}
+};
+function save(item){if(!item)return;const a=JSON.parse(localStorage.getItem('ke_saved')||'[]');a.push(item);localStorage.setItem('ke_saved',JSON.stringify(a));showSaved();}
+function showSaved(){const a=JSON.parse(localStorage.getItem('ke_saved')||'[]');$('saved').innerHTML=a.length?a.map((x,i)=>`<div class="idea"><b>${i+1}. ${esc(x.title||'فكرة')}</b><p>${esc(x.explanation||'')}</p></div>`).join(''):'لا توجد أفكار محفوظة بعد.';}
+showSaved();
+</script></body></html>
